@@ -1,0 +1,6 @@
+{
+  "name": "Sillage",
+  "description": "Luxury obsidian-and-gold niche fragrance wardrobe selector with inclusive/exclusive filtering, scenario climate overrides, two-way AI voice concierge, and Google Sign-In cloud sync.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

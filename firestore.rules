@@ -1,0 +1,187 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isStringListBounded(val, maxSize) {
+      return val is list && val.size() <= maxSize && (val.size() == 0 || val[0] is string);
+    }
+
+    function isValidClimate(c) {
+      return c in ['WARM', 'VERSATILE', 'COOL'];
+    }
+
+    function isValidTimeOfDay(t) {
+      return t in ['DAY', 'NIGHT', 'ANY'];
+    }
+
+    function isValidPerfume(data, userId) {
+      return data.userId is string && data.userId == userId &&
+        data.house is string && data.house.size() >= 1 && data.house.size() <= 100 &&
+        data.name is string && data.name.size() >= 1 && data.name.size() <= 120 &&
+        data.climate is string && isValidClimate(data.climate) &&
+        data.year is int && data.year >= 1900 && data.year <= 2100 &&
+        data.perfumer is string && data.perfumer.size() <= 120 &&
+        data.concentration is string && data.concentration.size() >= 1 && data.concentration.size() <= 60 &&
+        data.family is string && data.family.size() >= 1 && data.family.size() <= 80 &&
+        isStringListBounded(data.topNotes, 30) &&
+        isStringListBounded(data.heartNotes, 30) &&
+        isStringListBounded(data.baseNotes, 30) &&
+        isStringListBounded(data.accordTags, 20) &&
+        data.longevity is int && data.longevity >= 1 && data.longevity <= 10 &&
+        data.sillage is int && data.sillage >= 1 && data.sillage <= 10 &&
+        data.timeOfDay is string && isValidTimeOfDay(data.timeOfDay) &&
+        isStringListBounded(data.occasions, 20) &&
+        data.visualGroup is string && isValidClimate(data.visualGroup) &&
+        data.accentHueHex is string && data.accentHueHex.size() >= 4 && data.accentHueHex.size() <= 10 &&
+        data.referenceSource is string && data.referenceSource.size() >= 1 && data.referenceSource.size() <= 60 &&
+        data.wearCount is int && data.wearCount >= 0 && data.wearCount <= 100000 &&
+        data.favorite is bool &&
+        data.userNotes is string && data.userNotes.size() <= 1000 &&
+        (!('lastWornAt' in data) || data.lastWornAt == null || (data.lastWornAt is timestamp && data.lastWornAt <= request.time)) &&
+        data.createdAt is timestamp && data.createdAt <= request.time &&
+        data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    function isValidScenario(data, userId) {
+      return data.userId is string && data.userId == userId &&
+        data.name is string && data.name.size() >= 1 && data.name.size() <= 60 &&
+        data.description is string && data.description.size() <= 240 &&
+        data.iconKey is string && data.iconKey.size() >= 1 && data.iconKey.size() <= 40 &&
+        data.overrideClimate is bool &&
+        isStringListBounded(data.preferredClimates, 3) &&
+        data.sillageMin is int && data.sillageMin >= 1 && data.sillageMin <= 10 &&
+        data.sillageMax is int && data.sillageMax >= data.sillageMin && data.sillageMax <= 10 &&
+        isStringListBounded(data.includedAccords, 15) &&
+        isStringListBounded(data.excludedAccords, 15) &&
+        data.custom is bool &&
+        data.createdAt is timestamp && data.createdAt <= request.time &&
+        data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    function isValidWearLog(data, userId) {
+      return data.userId is string && data.userId == userId &&
+        data.bottleId is string && isValidId(data.bottleId) &&
+        data.bottleName is string && data.bottleName.size() >= 1 && data.bottleName.size() <= 120 &&
+        data.house is string && data.house.size() >= 1 && data.house.size() <= 100 &&
+        data.scenarioName is string && data.scenarioName.size() >= 1 && data.scenarioName.size() <= 60 &&
+        data.climate is string && isValidClimate(data.climate) &&
+        data.wasOverride is bool &&
+        data.note is string && data.note.size() <= 500 &&
+        data.createdAt is timestamp && data.createdAt <= request.time;
+    }
+
+    match /users/{userId}/perfumes/{perfumeId} {
+      allow list: if isOwner(userId);
+      allow get: if isOwner(userId) && isValidId(perfumeId);
+
+      allow create: if isOwner(userId) &&
+        isValidId(perfumeId) &&
+        incoming().keys().hasAll([
+          'userId', 'house', 'name', 'climate', 'year', 'perfumer',
+          'concentration', 'family', 'topNotes', 'heartNotes', 'baseNotes',
+          'accordTags', 'longevity', 'sillage', 'timeOfDay', 'occasions',
+          'visualGroup', 'accentHueHex', 'referenceSource', 'wearCount',
+          'favorite', 'userNotes', 'createdAt', 'updatedAt'
+        ]) &&
+        incoming().keys().hasOnly([
+          'userId', 'house', 'name', 'climate', 'year', 'perfumer',
+          'concentration', 'family', 'topNotes', 'heartNotes', 'baseNotes',
+          'accordTags', 'longevity', 'sillage', 'timeOfDay', 'occasions',
+          'visualGroup', 'accentHueHex', 'referenceSource', 'wearCount',
+          'favorite', 'userNotes', 'lastWornAt', 'createdAt', 'updatedAt'
+        ]) &&
+        isValidPerfume(incoming(), userId);
+
+      allow update: if isOwner(userId) &&
+        isValidId(perfumeId) &&
+        isValidPerfume(incoming(), userId) &&
+        incoming().userId == existing().userId &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().diff(existing()).affectedKeys().hasOnly([
+          'house', 'name', 'climate', 'year', 'perfumer', 'concentration',
+          'family', 'topNotes', 'heartNotes', 'baseNotes', 'accordTags',
+          'longevity', 'sillage', 'timeOfDay', 'occasions', 'visualGroup',
+          'accentHueHex', 'referenceSource', 'wearCount', 'favorite',
+          'userNotes', 'lastWornAt', 'updatedAt'
+        ]);
+
+      allow delete: if isOwner(userId) && isValidId(perfumeId);
+    }
+
+    match /users/{userId}/scenarios/{scenarioId} {
+      allow list: if isOwner(userId);
+      allow get: if isOwner(userId) && isValidId(scenarioId);
+
+      allow create: if isOwner(userId) &&
+        isValidId(scenarioId) &&
+        incoming().keys().hasAll([
+          'userId', 'name', 'description', 'iconKey', 'overrideClimate',
+          'preferredClimates', 'sillageMin', 'sillageMax', 'includedAccords',
+          'excludedAccords', 'custom', 'createdAt', 'updatedAt'
+        ]) &&
+        incoming().keys().hasOnly([
+          'userId', 'name', 'description', 'iconKey', 'overrideClimate',
+          'preferredClimates', 'sillageMin', 'sillageMax', 'includedAccords',
+          'excludedAccords', 'custom', 'createdAt', 'updatedAt'
+        ]) &&
+        isValidScenario(incoming(), userId);
+
+      allow update: if isOwner(userId) &&
+        isValidId(scenarioId) &&
+        isValidScenario(incoming(), userId) &&
+        incoming().userId == existing().userId &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().diff(existing()).affectedKeys().hasOnly([
+          'name', 'description', 'iconKey', 'overrideClimate',
+          'preferredClimates', 'sillageMin', 'sillageMax', 'includedAccords',
+          'excludedAccords', 'updatedAt'
+        ]);
+
+      allow delete: if isOwner(userId) && isValidId(scenarioId);
+    }
+
+    match /users/{userId}/wearLogs/{logId} {
+      allow list: if isOwner(userId);
+      allow get: if isOwner(userId) && isValidId(logId);
+
+      allow create: if isOwner(userId) &&
+        isValidId(logId) &&
+        incoming().keys().hasAll([
+          'userId', 'bottleId', 'bottleName', 'house', 'scenarioName',
+          'climate', 'wasOverride', 'note', 'createdAt'
+        ]) &&
+        incoming().keys().hasOnly([
+          'userId', 'bottleId', 'bottleName', 'house', 'scenarioName',
+          'climate', 'wasOverride', 'note', 'createdAt'
+        ]) &&
+        isValidWearLog(incoming(), userId);
+
+      allow update: if false;
+      allow delete: if isOwner(userId) && isValidId(logId);
+    }
+  }
+}

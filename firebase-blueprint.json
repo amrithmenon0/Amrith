@@ -1,0 +1,89 @@
+{
+  "entities": {
+    "PerfumeBottle": {
+      "title": "Perfume Bottle",
+      "description": "A fragrance bottle in the user's curated wardrobe with Fragrantica/Parfumo metadata and climate tag.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "description": "Owner Firebase Auth UID." },
+        "house": { "type": "string", "description": "Fragrance house or brand." },
+        "name": { "type": "string", "description": "Perfume name." },
+        "climate": { "type": "string", "enum": ["WARM", "VERSATILE", "COOL"], "description": "Default climate tag." },
+        "year": { "type": "integer", "description": "Release year." },
+        "perfumer": { "type": "string", "description": "Perfumer / nose." },
+        "concentration": { "type": "string", "description": "Concentration such as EDP, Parfum, or Extrait." },
+        "family": { "type": "string", "description": "Primary olfactory family." },
+        "topNotes": { "type": "array", "description": "Top notes list." },
+        "heartNotes": { "type": "array", "description": "Heart/middle notes list." },
+        "baseNotes": { "type": "array", "description": "Base notes list." },
+        "accordTags": { "type": "array", "description": "Encoded accord tags formatted as Name:Strength." },
+        "longevity": { "type": "integer", "description": "Longevity score 1 to 10." },
+        "sillage": { "type": "integer", "description": "Sillage/projection score 1 to 10." },
+        "timeOfDay": { "type": "string", "enum": ["DAY", "NIGHT", "ANY"], "description": "Best time of day." },
+        "occasions": { "type": "array", "description": "Recommended occasions." },
+        "visualGroup": { "type": "string", "enum": ["WARM", "VERSATILE", "COOL"], "description": "Visual studio backdrop group." },
+        "accentHueHex": { "type": "string", "description": "Atmospheric accent hex color." },
+        "referenceSource": { "type": "string", "description": "Reference source such as Fragrantica / Parfumo." },
+        "wearCount": { "type": "integer", "description": "Total logged wears." },
+        "favorite": { "type": "boolean", "description": "Whether bottle is starred." },
+        "userNotes": { "type": "string", "description": "Personal wearing impressions." },
+        "lastWornAt": { "type": "string", "format": "date-time", "description": "Optional timestamp of last wear (FieldValue.serverTimestamp())." },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Creation timestamp (FieldValue.serverTimestamp())." },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Update timestamp (FieldValue.serverTimestamp())." }
+      },
+      "required": ["userId", "house", "name", "climate", "year", "perfumer", "concentration", "family", "topNotes", "heartNotes", "baseNotes", "accordTags", "longevity", "sillage", "timeOfDay", "occasions", "visualGroup", "accentHueHex", "referenceSource", "wearCount", "favorite", "userNotes", "createdAt", "updatedAt"]
+    },
+    "ScenarioRule": {
+      "title": "Scenario Rule",
+      "description": "An occasion rule (e.g. Party, Office) with optional climate override permission.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "description": "Owner Firebase Auth UID." },
+        "name": { "type": "string", "description": "Scenario name." },
+        "description": { "type": "string", "description": "Short guidance for the occasion." },
+        "iconKey": { "type": "string", "description": "Icon identifier." },
+        "overrideClimate": { "type": "boolean", "description": "Whether this scenario can override climate tags." },
+        "preferredClimates": { "type": "array", "description": "Preferred climate tags for this scenario." },
+        "sillageMin": { "type": "integer", "description": "Minimum ideal sillage 1 to 10." },
+        "sillageMax": { "type": "integer", "description": "Maximum ideal sillage 1 to 10." },
+        "includedAccords": { "type": "array", "description": "Favored accords." },
+        "excludedAccords": { "type": "array", "description": "Discouraged accords." },
+        "custom": { "type": "boolean", "description": "Whether created by the user." },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Creation timestamp (FieldValue.serverTimestamp())." },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Update timestamp (FieldValue.serverTimestamp())." }
+      },
+      "required": ["userId", "name", "description", "iconKey", "overrideClimate", "preferredClimates", "sillageMin", "sillageMax", "includedAccords", "excludedAccords", "custom", "createdAt", "updatedAt"]
+    },
+    "WearLog": {
+      "title": "Wear Log",
+      "description": "Historical record of a perfume worn by the user.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "description": "Owner Firebase Auth UID." },
+        "bottleId": { "type": "string", "description": "ID of the worn perfume bottle." },
+        "bottleName": { "type": "string", "description": "Display name of the perfume." },
+        "house": { "type": "string", "description": "Perfume house name." },
+        "scenarioName": { "type": "string", "description": "Active scenario name." },
+        "climate": { "type": "string", "enum": ["WARM", "VERSATILE", "COOL"], "description": "Climate at wear time." },
+        "wasOverride": { "type": "boolean", "description": "Whether scenario overrode the climate tag." },
+        "note": { "type": "string", "description": "Optional wear note." },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Timestamp worn (FieldValue.serverTimestamp())." }
+      },
+      "required": ["userId", "bottleId", "bottleName", "house", "scenarioName", "climate", "wasOverride", "note", "createdAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}/perfumes/{perfumeId}": {
+      "schema": { "$ref": "PerfumeBottle" },
+      "description": "Per-user curated perfume bottles and custom edits."
+    },
+    "/users/{userId}/scenarios/{scenarioId}": {
+      "schema": { "$ref": "ScenarioRule" },
+      "description": "Per-user occasion scenarios and climate override rules."
+    },
+    "/users/{userId}/wearLogs/{logId}": {
+      "schema": { "$ref": "WearLog" },
+      "description": "Per-user chronological perfume wear history."
+    }
+  }
+}
