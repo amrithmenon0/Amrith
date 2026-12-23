@@ -18,24 +18,45 @@ jobs:
           distribution: temurin
           java-version: "21"
 
-      - name: Set up Android SDK licenses & tools
+      - name: Set up Android SDK & licenses
         shell: bash
         run: |
           SDK_ROOT="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}"
           echo "ANDROID_HOME=$SDK_ROOT" >> "$GITHUB_ENV"
           echo "ANDROID_SDK_ROOT=$SDK_ROOT" >> "$GITHUB_ENV"
+          echo "sdk.dir=$SDK_ROOT" > local.properties
+
           SDKMANAGER=""
           if [ -x "$SDK_ROOT/cmdline-tools/latest/bin/sdkmanager" ]; then
             SDKMANAGER="$SDK_ROOT/cmdline-tools/latest/bin/sdkmanager"
           else
             SDKMANAGER="$(find "$SDK_ROOT" -name sdkmanager -type f 2>/dev/null | head -n 1 || true)"
           fi
+
+          echo "Using SDK_ROOT=$SDK_ROOT"
+          echo "Using SDKMANAGER=${SDKMANAGER:-MISSING}"
+
           if [ -n "$SDKMANAGER" ]; then
-            yes | "$SDKMANAGER" --licenses > /dev/null 2>&1 || true
-            "$SDKMANAGER" --install "platform-tools" "platforms;android-37.0" "build-tools;37.0.0" || \
-              "$SDKMANAGER" --install "platform-tools" "platforms;android-37" || \
-              echo "Skipping pre-install; Gradle will resolve SDK components automatically."
+            yes | "$SDKMANAGER" --sdk_root="$SDK_ROOT" --licenses > /dev/null 2>&1 || true
+            "$SDKMANAGER" --sdk_root="$SDK_ROOT" --install \
+              "platform-tools" \
+              "platforms;android-37.0" \
+              "build-tools;37.0.0" || \
+            "$SDKMANAGER" --sdk_root="$SDK_ROOT" --install \
+              "platform-tools" \
+              "platforms;android-37" || true
           fi
+
+          # Workaround for AGP/Gradle target hash mismatch between android-37 and android-37.0
+          if [ -d "$SDK_ROOT/platforms/android-37.0" ] && [ ! -e "$SDK_ROOT/platforms/android-37" ]; then
+            ln -s "$SDK_ROOT/platforms/android-37.0" "$SDK_ROOT/platforms/android-37"
+            echo "Linked android-37 -> android-37.0"
+          fi
+
+          echo "Installed platforms:"
+          ls -la "$SDK_ROOT/platforms" || true
+          echo "Installed build-tools:"
+          ls -la "$SDK_ROOT/build-tools" || true
 
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v4
@@ -45,24 +66,39 @@ jobs:
         run: |
           if [ -f "debug.keystore.base64" ]; then
             tr -d '\r\n ' < debug.keystore.base64 | base64 -d > debug.keystore
-            echo "Restored debug.keystore from debug.keystore.base64 (Firebase SHA-1 preserved)." >> "$GITHUB_STEP_SUMMARY"
+            echo "Restored debug.keystore from debug.keystore.base64."
           elif [ ! -f "debug.keystore" ]; then
             keytool -genkeypair -v -keystore debug.keystore \
               -storepass android -alias androiddebugkey -keypass android \
               -keyalg RSA -keysize 2048 -validity 10000 \
               -dname "CN=Android Debug,O=Android,C=US"
-            echo "Generated temporary debug.keystore on runner. Add this SHA-1 to Firebase Console for Google Sign-In:" >> "$GITHUB_STEP_SUMMARY"
-            keytool -list -v -keystore debug.keystore -alias androiddebugkey -storepass android -keypass android | grep -E "SHA1:|SHA256:" >> "$GITHUB_STEP_SUMMARY" || true
+            echo "Generated temporary debug.keystore on runner."
           fi
+          ls -lh debug.keystore app/google-services.json || true
 
       - name: Build Debug APK
         shell: bash
         run: |
+          set -o pipefail
           if [ -f "gradlew" ] && [ -f "gradle/wrapper/gradle-wrapper.jar" ]; then
             chmod +x gradlew
-            ./gradlew :app:assembleDebug --no-daemon --stacktrace
+            BUILD_CMD="./gradlew :app:assembleDebug --no-daemon --no-configuration-cache"
           else
-            gradle :app:assembleDebug --no-daemon --stacktrace
+            BUILD_CMD="gradle :app:assembleDebug --no-daemon --no-configuration-cache"
+          fi
+
+          if ! $BUILD_CMD 2>&1 | tee gradle-build.log; then
+            {
+              echo "## ❌ Build Error Summary"
+              echo '```text'
+              grep -A 12 -E "^(FAILURE:|> Task .* FAILED|e: file:|ERROR:)" gradle-build.log | tail -n 60 || tail -n 40 gradle-build.log
+              echo '```'
+            } >> "$GITHUB_STEP_SUMMARY"
+            echo ""
+            echo "========== SHORT ERROR SUMMARY =========="
+            grep -A 12 -E "^(FAILURE:|> Task .* FAILED|e: file:|ERROR:)" gradle-build.log | tail -n 60 || tail -n 40 gradle-build.log
+            echo "========================================="
+            exit 1
           fi
 
       - name: Upload downloadable APK
